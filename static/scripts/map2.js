@@ -1,4 +1,6 @@
-// map.js
+// ==============================
+// MAP INIT
+// ==============================
 const map = new maplibregl.Map({
     container: "map",
     style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
@@ -6,7 +8,7 @@ const map = new maplibregl.Map({
     zoom: 10
 });
 
-// Keep a dictionary of vehicles
+// Store vehicles
 const vehicles = {};
 
 // Route colors
@@ -17,110 +19,156 @@ const routeColors = {
     804: "#FDB913",
     805: "#A05DA5",
     807: "#E56DB1",
-    unknown: "#AAAAAA"
+    unknown: "#888888"
 };
 
-// Add GeoJSON source and circle layer when map loads
+// ==============================
+// LOAD MAP
+// ==============================
 map.on("load", () => {
     map.addSource("trains", {
         type: "geojson",
         data: { type: "FeatureCollection", features: [] }
     });
+
     map.addSource("stations", {
         type: "geojson",
         data: "/static/data/LACMTA_Rail/stations.geojson"
     });
+
     map.addSource("routes", {
         type: "geojson",
         data: "/static/data/LACMTA_Rail/routes.geojson"
     });
+
+    // Routes
     map.addLayer({
         id: "routes-layer",
         type: "line",
         source: "routes",
         paint: {
-            "line-color": "#002041",
-            "line-width": 3
+            "line-color": "#444",
+            "line-width": 4,
+            "line-opacity": 0.7
         }
     });
+
+    // Stations
     map.addLayer({
         id: "station-dots",
         type: "circle",
         source: "stations",
         paint: {
-            "circle-radius": 3,
-            "circle-stroke-width": 1,
-            "circle-stroke-color": "#000",
-            "circle-color": "#fff"
+            "circle-radius": 4,
+            "circle-color": "#fff",
+            "circle-stroke-width": 2,
+            "circle-stroke-color": "#333"
         }
     });
+
+    // Trains
     map.addLayer({
         id: "train-dots",
         type: "circle",
         source: "trains",
         paint: {
-            "circle-radius": 6,
+            "circle-radius": 7,
             "circle-color": ["get", "color"],
-            "circle-stroke-width": 1,
+            "circle-stroke-width": 2,
             "circle-stroke-color": "#fff"
         }
     });
 
-    // Click event for train dots
+    // ==============================
+    // TRAIN POPUP (GRID)
+    // ==============================
     map.on("click", "train-dots", (e) => {
+        const feature = e.features[0];
+        const coords = feature.geometry.coordinates.slice();
+
+        let vehicleData = {};
+        try {
+            vehicleData = JSON.parse(feature.properties.data);
+        } catch (err) {
+            console.error("Parse error:", err);
+        }
+
+        new maplibregl.Popup({ offset: 10 })
+            .setLngLat(coords)
+            .setHTML(
+                `
+                <div class="popup">
+
+                    <div class="popup-title">
+                        Train ${vehicleData.vehicle?.vehicle?.id || "—"}
+                    </div>
+
+                    <!-- GRID ROW -->
+                    <div class="popup-route">
+                        <span class="mdi mdi-subway"></span>
+
+                        <img class="routeicon"
+                             src="/static/icons/routeicons/${vehicleData.route_code}.svg" />
+
+                        <span class="route-text">
+                            ${vehicleData.route_code || "Unknown"}
+                        </span>
+                    </div>
+
+                    <div class="popup-row">
+                        <span>Status</span>
+                        <strong>${vehicleData.vehicle?.currentStatus || "N/A"}</strong>
+                    </div>
+
+                    <div class="popup-row">
+                        <span>ID</span>
+                        <strong>${vehicleData.vehicle?.vehicle?.id || vehicleData.id || "—"}</strong>
+                    </div>
+
+                    <a class="popup-button" href="/trips/${vehicleData.vehicle?.trip?.tripId}">
+                        View Trip →
+                    </a>
+
+                </div>
+            `
+            )
+            .addTo(map);
+    });
+
+    // ==============================
+    // STATION POPUP (UNCHANGED)
+    // ==============================
+    map.on("click", "station-dots", (e) => {
         const feature = e.features[0];
         const coords = feature.geometry.coordinates.slice();
         const props = feature.properties;
 
-        // Parse the stored JSON string back into an object
-        let vehicleData = {};
-        try {
-            vehicleData = JSON.parse(props.data);
-        } catch (err) {
-            console.error("Failed to parse vehicle data:", err);
-        }
-
         new maplibregl.Popup()
             .setLngLat(coords)
-            .setHTML(`
+            .setHTML(
+                `
                 <div class="popup">
-                <a href="/trips/${vehicleData.vehicle?.trip?.tripId}">${vehicleData.vehicle?.trip?.tripId}</a><br>
-                <b>Route:</b> ${vehicleData.route_code || "unknown"}<br>
-                <b>ID:</b> ${vehicleData.vehicle?.vehicle?.id || vehicleData.id || "unknown"}<br>
-                <b>Status:</b> ${vehicleData.vehicle?.currentStatus || "N/A"}<br>
-                <b>Lat/Lng:</b> ${vehicleData.vehicle?.position?.latitude.toFixed(5) || "N/A"}, 
-                ${vehicleData.vehicle?.position?.longitude.toFixed(5) || "N/A"}
+                    <b>${props.Station}</b><br>
+                    Stop ID: ${props.StopNumber}<br><br>
+                    <a href="/station/${props.StopNumber}" class="popup-link">
+                        View Departures →
+                    </a>
                 </div>
-            `)
+            `
+            )
             .addTo(map);
     });
-    map.on("click", "station-dots", (e) => {
-    const feature = e.features[0];
-    const coords = feature.geometry.coordinates.slice();
-    const props = feature.properties;
 
-    const stopId = props.StopNumber;
-    const stationName = props.Station || "Unknown Station";
-
-    new maplibregl.Popup()
-        .setLngLat(coords)
-        .setHTML(`
-            <div class="popup">
-                <b>${stationName}</b><br>
-                Stop ID: ${stopId}<br><br>
-                <a href="/station/${stopId}" class="popup-link">View Departures →</a>
-            </div>
-        `)
-        .addTo(map);
+    // Cursor UX
+    ["train-dots", "station-dots"].forEach((layer) => {
+        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
+        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
     });
-    // Change cursor when hovering over train dots
-    map.on("mouseenter", "station-dots", () => map.getCanvas().style.cursor = "pointer");
-    map.on("mouseleave", "station-dots", () => map.getCanvas().style.cursor = "");
-    map.on("mouseenter", "train-dots", () => map.getCanvas().style.cursor = "pointer");
-    map.on("mouseleave", "train-dots", () => map.getCanvas().style.cursor = "");
 });
 
-// Connect to WebSocket
+// ==============================
+// WEBSOCKET
+// ==============================
 const ws = new WebSocket("wss://api.metro.net/ws/LACMTA_Rail/vehicle_positions");
 
 ws.onmessage = (event) => {
@@ -134,27 +182,24 @@ ws.onmessage = (event) => {
         const lng = vehicle.position.longitude;
         const route = data.route_code || "unknown";
 
-        if (!lat || !lng) return;
-
-        // Store the entire JSON as a string in properties
         vehicles[id] = {
             coordinates: [lng, lat],
-            color: routeColors[route] || routeColors["unknown"],
-            data: JSON.stringify(data) // store as string
+            color: routeColors[route] || routeColors.unknown,
+            data: JSON.stringify(data)
         };
 
-        // Convert vehicles to GeoJSON features
-        const features = Object.values(vehicles).map(v => ({
+        const features = Object.values(vehicles).map((v) => ({
             type: "Feature",
             geometry: { type: "Point", coordinates: v.coordinates },
             properties: { color: v.color, data: v.data }
         }));
 
-        const source = map.getSource("trains");
-        if (source) source.setData({ type: "FeatureCollection", features });
-
+        map.getSource("trains")?.setData({
+            type: "FeatureCollection",
+            features
+        });
     } catch (err) {
-        console.error("WebSocket parse error:", err);
+        console.error("WebSocket error:", err);
     }
 };
 
