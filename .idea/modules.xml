@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/bikelaa.iml" filepath="$PROJECT_DIR$/.idea/bikelaa.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/vercel-flask-starter.iml" filepath="$PROJECT_DIR$/.idea/vercel-flask-starter.iml" />
     </modules>
   </component>
 </project>

@@ -231,3 +231,123 @@ tbody tr:nth-child(even) {
         min-height: 300px; /* optional to guarantee visibility */
     }
 }
+
+/* ==============================
+   DESTINATION DEPARTURE TABLES
+============================== */
+
+#departures-container {
+    max-width: 1400px;
+    margin: 25px auto;
+    padding: 0 20px;
+
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+/* Individual direction panel */
+.destination-section {
+    background-color: #1e1f26;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    animation: fadeIn 0.5s ease;
+}
+
+/* Destination heading */
+.destination-section h3 {
+    margin: 0;
+    padding: 16px 18px;
+
+    background-color: #252731;
+    border-bottom: 1px solid #333;
+
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: #fff;
+}
+
+/* Departure table */
+.destination-section .departures-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+/* Table cells */
+.destination-section th,
+.destination-section td {
+    padding: 12px 14px;
+    text-align: left;
+    border-bottom: 1px solid #333;
+    white-space: nowrap;
+}
+
+/* Table header */
+.destination-section thead tr {
+    background-color: #212229;
+}
+
+.destination-section th {
+    color: #aaa;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+/* Hover effect */
+.destination-section tbody tr:hover {
+    background-color: #30323d;
+}
+
+/* Alternating rows */
+.destination-section tbody tr:nth-child(even) {
+    background-color: #212229;
+}
+
+/* Route circle */
+.destination-section .route-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 30px;
+    height: 30px;
+
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+/* Arrival time */
+.destination-section td:nth-child(3) {
+    font-weight: 600;
+}
+
+/* Vehicle ID */
+.destination-section td:last-child {
+    color: #aaa;
+    font-size: 0.8rem;
+}
+
+/* Responsive layout */
+@media (max-width: 800px) {
+    #departures-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    #departures-container {
+        padding: 0 10px;
+        gap: 15px;
+    }
+
+    .destination-section th,
+    .destination-section td {
+        padding: 10px 8px;
+        font-size: 0.8rem;
+    }
+}

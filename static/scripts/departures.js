@@ -1,4 +1,4 @@
-// Color ramp
+
 const routeColors = {
     801: "#0072BC",
     802: "#EB131B",
@@ -9,7 +9,6 @@ const routeColors = {
     unknown: "#AAAAAA"
 };
 
-// Route letters (just the single letter for the circle)
 const routeLetters = {
     801: "A",
     802: "B",
@@ -20,96 +19,124 @@ const routeLetters = {
     unknown: "?"
 };
 
+// ---------- Fetch departures ----------
+
 async function getDepartures() {
     const stopId = window.STOP_ID;
+
     const url = `https://api.goswift.ly/real-time/lametro-rail/predictions?stop=${stopId}`;
 
     try {
         const response = await fetch(url, {
             headers: {
-                "Authorization": "a083dc68622b251fd4fa2a63e055c3c9"
+                Authorization: "a083dc68622b251fd4fa2a63e055c3c9"
             }
         });
+
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
 
         const data = await response.json();
-        const tableBody = document.getElementById("departures-body");
-        tableBody.innerHTML = ""; // Clear old rows
+        const results = data?.data?.predictionsData || [];
 
-        const results = data?.data?.predictionsData;
-
-        if (!results || results.length === 0) {
-            tableBody.innerHTML = `
-                <tr><td colspan="4"><i>No departures available</i></td></tr>
-            `;
-            return;
-        }
-
-        let departures = [];
-
-        // Loop through all routes
-        for (let r = 0; r < results.length; r++) {
-            const route = results[r];
-            const routeId = route.routeId;
-            const routeName = route.routeShortName;
-            const destinations = route.destinations;
-
-            for (let d = 0; d < destinations.length; d++) {
-                const dest = destinations[d];
-                const headsign = dest.headsign;
-
-                for (let p = 0; p < dest.predictions.length; p++) {
-                    const pred = dest.predictions[p];
-
-                    departures.push({
-                        routeId: routeId,
-                        route: routeName,
-                        headsign: headsign,
-                        min: pred.min,
-                        vehicleId: pred.vehicleId
-                    });
-                }
-            }
-        }
-
-        departures.sort((a, b) => a.min - b.min);
-
-        // Render departures
-        departures.forEach(dep => {
-            const row = document.createElement("tr");
-
-            const color = routeColors[dep.routeId] || routeColors.unknown;
-            const letter = routeLetters[dep.routeId] || "?";
-
-            row.innerHTML = `
-                <td>
-                    <div style="
-                        display: inline-flex;
-                        justify-content: center;
-                        align-items: center;
-                        width: 30px;
-                        height: 30px;
-                        border-radius: 50%;
-                        background-color: ${color};
-                        color: white;
-                        font-weight: bold;
-                        font-family: Arial, sans-serif;
-                        text-align: center;
-                        line-height: 30px;
-                    ">
-                        ${letter}
-                    </div>
-                </td>
-                <td>${dep.headsign}</td>
-                <td>${dep.min} min</td>
-                <td>${dep.vehicleId}</td>
-            `;
-
-            tableBody.appendChild(row);
-        });
+        renderDepartures(results);
 
     } catch (error) {
-        console.error("Error loading departures:", error.message);
+        console.error("Error loading departures:", error);
     }
+}
+
+// ---------- Render departures ----------
+
+function renderDepartures(results) {
+    const container = document.getElementById("departures-container");
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    // Group departures by destination
+    const destinations = {};
+
+    results.forEach(route => {
+        const routeId = route.routeId;
+
+        (route.destinations || []).forEach(dest => {
+            const headsign = dest.headsign || "Unknown destination";
+
+            if (!destinations[headsign]) {
+                destinations[headsign] = [];
+            }
+
+            (dest.predictions || []).forEach(pred => {
+                destinations[headsign].push({
+                    routeId,
+                    route: route.routeShortName,
+                    headsign,
+                    min: pred.min,
+                    vehicleId: pred.vehicleId
+                });
+            });
+        });
+    });
+
+    const destinationNames = Object.keys(destinations);
+
+    if (destinationNames.length === 0) {
+        container.innerHTML = "<p>No departures available.</p>";
+        return;
+    }
+
+    // Create one table per destination
+    destinationNames.forEach((headsign, index) => {
+        const departures = destinations[headsign];
+
+        // Sort by arrival time
+        departures.sort((a, b) => {
+            return Number(a.min) - Number(b.min);
+        });
+
+        const section = document.createElement("section");
+        section.className = "destination-section";
+
+        section.innerHTML = `
+            <h3>${headsign}</h3>
+
+            <table class="departures-table">
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>Destination</th>
+                        <th>Arrival</th>
+                        <th>Vehicle</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${departures.map(dep => {
+                        const color = routeColors[dep.routeId] || routeColors.unknown;
+                        const letter = routeLetters[dep.routeId] || "?";
+
+                        return `
+                            <tr>
+                                <td>
+                                    <span class="route-badge"
+                                        style="background:${color}">
+                                        ${letter}
+                                    </span>
+                                </td>
+                                <td>${dep.headsign}</td>
+                                <td>${dep.min} min</td>
+                                <td>${dep.vehicleId || "—"}</td>
+                            </tr>
+                        `;
+                    }).join("")}
+                </tbody>
+            </table>
+        `;
+
+        container.appendChild(section);
+    });
 }
 
 window.addEventListener("load", getDepartures);
