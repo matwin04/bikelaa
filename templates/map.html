@@ -1,27 +1,49 @@
-<!DOCTYPE html>
-<html>
+<!doctype html>
+<html lang="en">
     <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>MW Transit + Bike App | Bikes</title>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+        <title>MW Transit + Bike App | Metro Map</title>
 
         <!-- Styles -->
-        <link rel="stylesheet" href="/static/style.css">
-        <link rel="stylesheet" href="/static/maplibre-gl/maplibre-gl.css">
+        <link rel="stylesheet" href="/static/style.css" />
+        <link rel="stylesheet" href="/static/maplibre-gl/maplibre-gl.css" />
 
         <!-- MapLibre JS -->
         <script src="/static/maplibre-gl/maplibre-gl.js"></script>
-</head>
-    <body>
-          {% include "navbar.html" with context %}
-  <script>
-    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-    </script>
-  <script defer src="/_vercel/insights/script.js"></script>
-        <div id="map"></div>
-        <script src="https://unpkg.com/maplibre-gl@2.4.0/dist/maplibre-gl.js"></script>
-        <script src="/static/scripts/map2.js"></script>
+    </head>
 
-        
+    <body>
+        {% include "navbar.html" with context %}
+
+        <main>
+            <div class="content">
+                <!-- MAP -->
+                <div id="map"></div>
+
+                <!-- TRIP UPDATES SIDEBAR -->
+                <aside id="trip-sidebar" class="trip-sidebar" aria-hidden="true">
+                    <!-- Header -->
+                    <div class="trip-sidebar-header">
+                        <div>
+                            <h3>Trip Updates</h3>
+
+                            <span id="trip-status"> Select a train </span>
+                        </div>
+
+                        <button id="close-trip-sidebar" type="button" aria-label="Close trip updates">×</button>
+                    </div>
+
+                    <!-- Trip Content -->
+                    <div id="trip-content">
+                        <div class="trip-empty">Select a train on the map to view its trip updates.</div>
+                    </div>
+                </aside>
+            </div>
+        </main>
+
+        <!-- Application JS -->
+        <script src="/static/scripts/map2.js"></script>
     </body>
 </html>

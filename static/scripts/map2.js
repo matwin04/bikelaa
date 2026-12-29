@@ -8,10 +8,19 @@ const map = new maplibregl.Map({
     zoom: 10
 });
 
-// Store vehicles
+// ==============================
+// STATE
+// ==============================
 const vehicles = {};
+const tripUpdates = {};
 
-// Route colors
+let selectedTripId = null;
+
+const stationNames = new Map();
+
+// ==============================
+// ROUTE COLORS
+// ==============================
 const routeColors = {
     801: "#0072BC",
     802: "#EB131B",
@@ -23,12 +32,213 @@ const routeColors = {
 };
 
 // ==============================
+// HELPERS
+// ==============================
+function formatTripTime(timestamp) {
+    if (!timestamp) return "—";
+
+    const date = new Date(Number(timestamp) * 1000);
+
+    if (isNaN(date.getTime())) return "—";
+
+    return date.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit"
+    });
+}
+
+function getStopName(stopId) {
+    return stationNames.get(String(stopId)) || `Stop ${stopId}`;
+}
+
+function getTripIdFromVehicle(data) {
+    return data.vehicle?.trip?.tripId || data.trip?.tripId || null;
+}
+
+// ==============================
+// INDEX STATIONS
+// ==============================
+function indexStations(geojson) {
+    stationNames.clear();
+
+    for (const feature of geojson.features || []) {
+        const p = feature.properties || {};
+
+        const name = p.Station || p.station_name || p.stop_name || p.name;
+
+        const ids = [p.StopNumber, p.stop_id, p.stopId, p.stop_code, p.id];
+
+        if (!name) continue;
+
+        ids.forEach((id) => {
+            if (id !== undefined && id !== null) {
+                stationNames.set(String(id), name);
+            }
+        });
+    }
+}
+
+// ==============================
+// TRIP SIDEBAR
+// ==============================
+function setTripSidebarOpen(open) {
+    const sidebar = document.getElementById("trip-sidebar");
+
+    if (!sidebar) return;
+
+    sidebar.classList.toggle("active", open);
+    sidebar.setAttribute("aria-hidden", String(!open));
+
+    if (open) map.resize();
+}
+
+function openTripUpdates(tripId) {
+    if (!tripId) return;
+
+    selectedTripId = String(tripId);
+
+    setTripSidebarOpen(true);
+
+    renderTripUpdates(selectedTripId);
+}
+
+window.openTripUpdates = openTripUpdates;
+
+// ==============================
+// RECEIVE TRIP UPDATES
+// ==============================
+function receiveTripUpdate(message) {
+    const update = message.tripUpdate || message;
+
+    if (!update.trip?.tripId) return;
+
+    const tripId = String(update.trip.tripId);
+
+    tripUpdates[tripId] = update;
+    tripUpdates[tripId].route_code = message.route_code || "";
+
+    if (selectedTripId === tripId) {
+        renderTripUpdates(tripId);
+    }
+}
+
+// ==============================
+// RENDER TRIP UPDATES
+// ==============================
+function renderTripUpdates(tripId) {
+    const content = document.getElementById("trip-content");
+    const status = document.getElementById("trip-status");
+
+    if (!content || !status) return;
+
+    const update = tripUpdates[tripId];
+
+    if (!update) {
+        status.textContent = "Waiting for live update";
+
+        content.innerHTML = `
+            <div class="trip-empty">
+                Waiting for trip updates...
+            </div>
+        `;
+
+        return;
+    }
+
+    const trip = update.trip || {};
+    const stops = update.stopTimeUpdate || [];
+
+    const route = trip.routeId || update.route_code || "Unknown";
+
+    const color = routeColors[route] || routeColors.unknown;
+
+    const vehicleId = update.vehicle?.id || "—";
+
+    status.textContent = "Live trip information";
+
+    let html = `
+        <div class="trip-summary"
+             style="--trip-route-color: ${color}">
+
+            <div class="trip-route-heading">
+                <span class="trip-route-swatch"></span>
+                <strong>Route ${route}</strong>
+            </div>
+
+            <p>Train: ${vehicleId}</p>
+            <p>Trip ID: ${trip.tripId || tripId}</p>
+            <p>Start: ${trip.startTime || "—"}</p>
+            <p>Date: ${trip.startDate || "—"}</p>
+            <p>Direction: ${trip.directionId ?? "—"}</p>
+            <p>Schedule: ${trip.scheduleRelationship || "—"}</p>
+
+        </div>
+
+        <div class="trip-stops-heading">
+            Stops
+            <span>${stops.length}</span>
+        </div>
+    `;
+
+    stops.forEach((stop, index) => {
+        const event = stop.arrival || stop.departure || {};
+
+        const eventType = stop.arrival ? "Arrival" : stop.departure ? "Departure" : "Time";
+
+        const delay = event.delay;
+
+        const delayText = delay === undefined ? "" : ` · ${delay > 0 ? "+" : ""}${Math.round(delay / 60)} min`;
+
+        html += `
+            <div class="trip-stop ${index === 0 ? "first" : ""}">
+
+                <div class="trip-stop-marker"></div>
+
+                <div class="trip-stop-info">
+
+                    <strong>
+                        ${getStopName(stop.stopId)}
+                    </strong>
+
+                    <span>
+                        Stop ${stop.stopId}
+                        · Sequence ${stop.stopSequence}
+                    </span>
+
+                    <span class="trip-stop-time">
+                        ${eventType}: ${formatTripTime(event.time)}${delayText}
+                    </span>
+
+                    <span>
+                        ${stop.scheduleRelationship || "SCHEDULED"}
+                    </span>
+
+                </div>
+            </div>
+        `;
+    });
+
+    if (stops.length === 0) {
+        html += `
+            <div class="trip-empty">
+                No stop-time updates available.
+            </div>
+        `;
+    }
+
+    content.innerHTML = html;
+}
+
+// ==============================
 // LOAD MAP
 // ==============================
-map.on("load", () => {
+map.on("load", async () => {
     map.addSource("trains", {
         type: "geojson",
-        data: { type: "FeatureCollection", features: [] }
+        data: {
+            type: "FeatureCollection",
+            features: []
+        }
     });
 
     map.addSource("stations", {
@@ -41,7 +251,24 @@ map.on("load", () => {
         data: "/static/data/LACMTA_Rail/routes.geojson"
     });
 
-    // Routes
+    // Load station names
+    try {
+        const response = await fetch("/static/data/LACMTA_Rail/stations.geojson");
+
+        if (!response.ok) {
+            throw new Error("Could not load stations");
+        }
+
+        indexStations(await response.json());
+
+        if (selectedTripId) {
+            renderTripUpdates(selectedTripId);
+        }
+    } catch (error) {
+        console.error("Station loading error:", error);
+    }
+
+    // ROUTES
     map.addLayer({
         id: "routes-layer",
         type: "line",
@@ -53,7 +280,7 @@ map.on("load", () => {
         }
     });
 
-    // Stations
+    // STATIONS
     map.addLayer({
         id: "station-dots",
         type: "circle",
@@ -66,7 +293,7 @@ map.on("load", () => {
         }
     });
 
-    // Trains
+    // TRAINS
     map.addLayer({
         id: "train-dots",
         type: "circle",
@@ -80,18 +307,26 @@ map.on("load", () => {
     });
 
     // ==============================
-    // TRAIN POPUP (GRID)
+    // TRAIN POPUP
     // ==============================
-    map.on("click", "train-dots", (e) => {
-        const feature = e.features[0];
+    map.on("click", "train-dots", (event) => {
+        const feature = event.features[0];
+
         const coords = feature.geometry.coordinates.slice();
 
         let vehicleData = {};
+
         try {
             vehicleData = JSON.parse(feature.properties.data);
-        } catch (err) {
-            console.error("Parse error:", err);
+        } catch (error) {
+            console.error("Vehicle parse error:", error);
         }
+
+        const tripId = getTripIdFromVehicle(vehicleData);
+
+        const route = vehicleData.route_code || "Unknown";
+
+        const trainId = vehicleData.vehicle?.vehicle?.id || vehicleData.vehicle?.id || vehicleData.id || "—";
 
         new maplibregl.Popup({ offset: 10 })
             .setLngLat(coords)
@@ -100,86 +335,136 @@ map.on("load", () => {
                 <div class="popup">
 
                     <div class="popup-title">
-                        Train ${vehicleData.vehicle?.vehicle?.id || "—"}
+                        Train ${trainId}
                     </div>
 
-                    <!-- GRID ROW -->
                     <div class="popup-route">
+
                         <span class="mdi mdi-subway"></span>
 
                         <img class="routeicon"
-                             src="/static/icons/routeicons/${vehicleData.route_code}.svg" />
+                             src="/static/icons/routeicons/${route}.svg">
 
                         <span class="route-text">
-                            ${vehicleData.route_code || "Unknown"}
+                            ${route}
                         </span>
+
                     </div>
 
                     <div class="popup-row">
                         <span>Status</span>
-                        <strong>${vehicleData.vehicle?.currentStatus || "N/A"}</strong>
+                        <strong>
+                            ${vehicleData.vehicle?.currentStatus || "N/A"}
+                        </strong>
                     </div>
 
                     <div class="popup-row">
                         <span>ID</span>
-                        <strong>${vehicleData.vehicle?.vehicle?.id || vehicleData.id || "—"}</strong>
+                        <strong>${trainId}</strong>
                     </div>
 
-                    <a class="popup-button" href="/trips/${vehicleData.vehicle?.trip?.tripId}">
-                        View Trip →
-                    </a>
+                    ${
+                        tripId
+                            ? `
+                        <button class="popup-button"
+                                onclick="openTripUpdates('${tripId}')">
+                            View Trip Updates →
+                        </button>
+                    `
+                            : ""
+                    }
 
                 </div>
             `
             )
             .addTo(map);
+
+        if (tripId) {
+            openTripUpdates(tripId);
+        }
     });
 
     // ==============================
-    // STATION POPUP (UNCHANGED)
+    // STATION POPUP
     // ==============================
-    map.on("click", "station-dots", (e) => {
+    map.on("click", "station-dots", function (e) {
         const feature = e.features[0];
-        const coords = feature.geometry.coordinates.slice();
-        const props = feature.properties;
+        const properties = feature.properties;
 
-        new maplibregl.Popup()
-            .setLngLat(coords)
-            .setHTML(
-                `
-                <div class="popup">
-                    <b>${props.Station}</b><br>
-                    Stop ID: ${props.StopNumber}<br><br>
-                    <a href="/station/${props.StopNumber}" class="popup-link">
-                        View Departures →
-                    </a>
-                </div>
-            `
-            )
-            .addTo(map);
+        const stopId =
+            properties.StopNumber || properties.stop_id || properties.stopId || properties.stop_code || properties.id;
+
+        const stationName =
+            properties.Station ||
+            properties.station_name ||
+            properties.stop_name ||
+            properties.name ||
+            `Station ${stopId}`;
+
+        if (!stopId) {
+            console.error("Station does not have a stop ID", properties);
+            return;
+        }
+
+        openStationDepartures(stopId, stationName);
     });
 
-    // Cursor UX
+    // CURSOR
     ["train-dots", "station-dots"].forEach((layer) => {
-        map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
-        map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
+        map.on("mouseenter", layer, () => {
+            map.getCanvas().style.cursor = "pointer";
+        });
+
+        map.on("mouseleave", layer, () => {
+            map.getCanvas().style.cursor = "";
+        });
     });
 });
 
 // ==============================
-// WEBSOCKET
+// WEBSOCKETS
 // ==============================
 const ws = new WebSocket("wss://api.metro.net/ws/LACMTA_Rail/vehicle_positions");
 
+const tu = new WebSocket("wss://api.metro.net/ws/LACMTA_Rail/trip_updates");
+
+// ==============================
+// TRIP UPDATES WEBSOCKET
+// ==============================
+tu.onmessage = (event) => {
+    try {
+        const data = JSON.parse(event.data);
+
+        receiveTripUpdate(data);
+    } catch (error) {
+        console.error("Trip Updates WebSocket Error:", error);
+    }
+};
+
+tu.onopen = () => console.log("Trip Updates WebSocket connected");
+
+tu.onclose = () => console.log("Trip Updates WebSocket closed");
+
+// ==============================
+// VEHICLE POSITIONS WEBSOCKET
+// ==============================
 ws.onmessage = (event) => {
     try {
         const data = JSON.parse(event.data);
+
         const vehicle = data.vehicle;
+
         if (!vehicle || !vehicle.position) return;
 
         const id = vehicle.vehicle?.id || data.id;
-        const lat = vehicle.position.latitude;
-        const lng = vehicle.position.longitude;
+
+        if (!id) return;
+
+        const lat = Number(vehicle.position.latitude);
+        const lng = Number(vehicle.position.longitude);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
         const route = data.route_code || "unknown";
 
         vehicles[id] = {
@@ -190,17 +475,153 @@ ws.onmessage = (event) => {
 
         const features = Object.values(vehicles).map((v) => ({
             type: "Feature",
-            geometry: { type: "Point", coordinates: v.coordinates },
-            properties: { color: v.color, data: v.data }
+
+            geometry: {
+                type: "Point",
+                coordinates: v.coordinates
+            },
+
+            properties: {
+                color: v.color,
+                data: v.data
+            }
         }));
 
         map.getSource("trains")?.setData({
             type: "FeatureCollection",
             features
         });
-    } catch (err) {
-        console.error("WebSocket error:", err);
+    } catch (error) {
+        console.error("Vehicle WebSocket Error:", error);
     }
 };
 
-ws.onclose = () => console.log("WebSocket closed");
+ws.onopen = () => console.log("Vehicle WebSocket connected");
+
+ws.onclose = () => console.log("Vehicle WebSocket closed");
+// Route letters (reuse your existing routeColors and routeLetters)
+
+async function getDepartures(stopId) {
+    const tableBody = document.getElementById("departures-body");
+
+    tableBody.innerHTML = `
+        <tr><td colspan="4">Loading departures...</td></tr>
+    `;
+
+    try {
+        const response = await fetch(`/api/departures?stop=${encodeURIComponent(stopId)}`);
+
+        if (!response.ok) {
+            throw new Error(`HTTP error ${response.status}`);
+        }
+
+        const data = await response.json();
+        const results = data?.data?.predictionsData;
+
+        tableBody.innerHTML = "";
+
+        if (!results || results.length === 0) {
+            tableBody.innerHTML = `
+                <tr><td colspan="4"><i>No departures available</i></td></tr>
+            `;
+            return;
+        }
+
+        let departures = [];
+
+        for (let r = 0; r < results.length; r++) {
+            const route = results[r];
+
+            for (let d = 0; d < route.destinations.length; d++) {
+                const dest = route.destinations[d];
+
+                for (let p = 0; p < dest.predictions.length; p++) {
+                    const pred = dest.predictions[p];
+
+                    departures.push({
+                        routeId: route.routeId,
+                        headsign: dest.headsign,
+                        min: Number(pred.min),
+                        vehicleId: pred.vehicleId
+                    });
+                }
+            }
+        }
+
+        departures.sort((a, b) => a.min - b.min);
+
+        departures.forEach((dep) => {
+            const row = document.createElement("tr");
+
+            const color = routeColors[dep.routeId] || routeColors.unknown;
+            const letter = routeLetters[dep.routeId] || "?";
+
+            row.innerHTML = `
+                <td>
+                    <div class="departure-route-icon"
+                         style="background-color:${color}">
+                        ${letter}
+                    </div>
+                </td>
+                <td>${dep.headsign}</td>
+                <td>${dep.min} min</td>
+                <td>${dep.vehicleId || "—"}</td>
+            `;
+
+            tableBody.appendChild(row);
+        });
+    } catch (error) {
+        console.error("Error loading departures:", error);
+
+        tableBody.innerHTML = `
+            <tr><td colspan="4">Unable to load departures.</td></tr>
+        `;
+    }
+}
+
+// Open the sidebar for a selected station
+function openStationDepartures(stopId, stationName) {
+    selectedTripId = null;
+
+    const sidebar = document.getElementById("trip-sidebar");
+    const title = sidebar.querySelector(".trip-sidebar-header h3");
+    const status = document.getElementById("trip-status");
+    const content = document.getElementById("trip-content");
+
+    title.textContent = stationName;
+    status.textContent = `Station ID: ${stopId}`;
+
+    content.innerHTML = `
+        <div class="departures-container">
+            <h4>Upcoming Departures</h4>
+
+            <table class="departures-table">
+                <thead>
+                    <tr>
+                        <th>Line</th>
+                        <th>Destination</th>
+                        <th>Arrival</th>
+                        <th>Vehicle</th>
+                    </tr>
+                </thead>
+                <tbody id="departures-body">
+                    <tr>
+                        <td colspan="4">Loading departures...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    `;
+
+    setTripSidebarOpen(true);
+
+    getDepartures(stopId);
+}
+// ==============================
+// CLOSE SIDEBAR
+// ==============================
+document.getElementById("close-trip-sidebar")?.addEventListener("click", () => {
+    setTripSidebarOpen(false);
+
+    selectedTripId = null;
+});
