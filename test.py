@@ -1,15 +1,17 @@
-import asyncio
-import websockets
-import json
 
-async def get_positions():
-    url = "wss://api.metro.net/ws/LACMTA_Rail/vehicle_positions"
-    async with websockets.connect(url) as ws:
-        print("Connected to LA Metro WebSocket")
+import requests
+from pathlib import Path
 
-        while True:
-            msg = await ws.recv()
-            data = json.loads(msg)
-            print(data)
+URL = "https://gitlab.com/LACMTA/gtfs_rail/raw/master/gtfs_rail.zip"
 
-asyncio.run(get_positions())
+DATA_DIR = Path("data/gtfs")
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+FILE = DATA_DIR / "lametro_rail.zip"
+
+response = requests.get(URL, timeout=60)
+response.raise_for_status()
+
+FILE.write_bytes(response.content)
+
+print(f"Downloaded GTFS: {FILE}")

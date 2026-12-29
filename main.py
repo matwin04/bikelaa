@@ -8,7 +8,9 @@ app = Flask(__name__)
 @app.route("/")
 def home():
     return render_template("index.html")
-
+@app.route("/widgets")
+def widgets():
+    return render_template("widgets.html")
 
 # About page
 @app.route("/test")
@@ -17,7 +19,7 @@ def about():
 
 
 # Contact page
-@app.route("/contact")
+@app.route("/legacy/contact")
 def contact():
     return render_template("contact.html")
 @app.route("/map")

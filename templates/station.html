@@ -1,33 +1,27 @@
+
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Departures for Stop {{ stop_id }}</title>
-  <link rel="stylesheet" href="/static/style.css">
+    <title>Departures for Stop {{ stop_id }}</title>
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 
 {% include "navbar.html" with context %}
 
-<h2>Departures for Stop {{data.data.predictionsData[0].stopName}}</h2>
+<h2>Departures for Stop {{ data.data.predictionsData[0].stopName }}</h2>
 
-<table>
-  <thead>
-    <tr>
-      <th>Route</th>
-      <th>Destination</th>
-      <th>Arrives</th>
-      <th>Train ID</th>
-    </tr>
-  </thead>
-  <tbody id="departures-body"></tbody>
-</table>
+<div id="departures-container">
+    <p>Loading departures...</p>
+</div>
 
 <script>
-  // Make stop_id available to departures.js
-  window.STOP_ID = {{ stop_id }};
+    window.STOP_ID = {{ stop_id | tojson }};
 </script>
+<div id="station-info">
+    <div>Bathrooms</div>
+</div>
 <script src="/static/scripts/departures.js"></script>
-{{data.data.predictionsData.stopName}}
-{{data.data.predictionsData[0].stopName}}
+
 </body>
 </html>
