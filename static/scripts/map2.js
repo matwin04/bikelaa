@@ -508,11 +508,17 @@ async function getDepartures(stopId) {
         <tr><td colspan="4">Loading departures...</td></tr>
     `;
 
+    const url = `https://api.goswift.ly/real-time/lametro-rail/predictions?stop=${encodeURIComponent(stopId)}`;
+
     try {
-        const response = await fetch(`/api/departures?stop=${encodeURIComponent(stopId)}`);
+        const response = await fetch(url, {
+            headers: {
+                Authorization: "a083dc68622b251fd4fa2a63e055c3c9"
+            }
+        });
 
         if (!response.ok) {
-            throw new Error(`HTTP error ${response.status}`);
+            throw new Error(`HTTP ${response.status}`);
         }
 
         const data = await response.json();
@@ -522,22 +528,16 @@ async function getDepartures(stopId) {
 
         if (!results || results.length === 0) {
             tableBody.innerHTML = `
-                <tr><td colspan="4"><i>No departures available</i></td></tr>
+                <tr><td colspan="4">No departures available</td></tr>
             `;
             return;
         }
 
         let departures = [];
 
-        for (let r = 0; r < results.length; r++) {
-            const route = results[r];
-
-            for (let d = 0; d < route.destinations.length; d++) {
-                const dest = route.destinations[d];
-
-                for (let p = 0; p < dest.predictions.length; p++) {
-                    const pred = dest.predictions[p];
-
+        for (const route of results) {
+            for (const dest of route.destinations || []) {
+                for (const pred of dest.predictions || []) {
                     departures.push({
                         routeId: route.routeId,
                         headsign: dest.headsign,
@@ -578,7 +578,6 @@ async function getDepartures(stopId) {
         `;
     }
 }
-
 // Open the sidebar for a selected station
 function openStationDepartures(stopId, stationName) {
     selectedTripId = null;
